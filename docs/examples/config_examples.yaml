@@ -1,0 +1,537 @@
+# SMS Framework Configuration Examples
+# This file contains various configuration examples for different deployment scenarios
+
+# =====================================
+# Development Configuration
+# =====================================
+development:
+  # Core SMS Settings
+  sms:
+    provider: mock                    # Use mock provider for development
+    fallback_provider: null          # No fallback needed for development
+    enable_logging: true
+    log_level: debug
+    log_format: text
+
+  # Provider Configurations
+  providers:
+    # Mock provider for development and testing
+    mock:
+      enabled: true
+      failure_rate: 0.1              # 10% failure rate for testing
+      delivery_delay: "2s"           # 2 second delay
+      rate_limit_rps: 100
+      supported_numbers:
+        - "+1234567890"
+        - "+19876543210"
+      simulate_errors: true
+
+    # Twilio configuration (disabled in dev)
+    twilio:
+      enabled: false
+      account_sid: ${TWILIO_ACCOUNT_SID}
+      auth_token: ${TWILIO_AUTH_TOKEN}
+      from_number: "+1234567890"
+
+  # Lightweight database for development
+  database:
+    host: localhost
+    port: 5432
+    user: postgres
+    password: password
+    name: smsdb_dev
+    ssl_mode: disable
+    max_connections: 5
+
+  # Feature flags for development
+  features:
+    templates: true
+    delivery_tracking: true
+    phone_validation: true
+    rate_limiting: false             # Disabled for easier testing
+    webhooks: false
+    analytics: false
+
+---
+
+# =====================================
+# Staging Configuration
+# =====================================
+staging:
+  # Core SMS Settings
+  sms:
+    provider: twilio
+    fallback_provider: mock
+    enable_logging: true
+    log_level: info
+    log_format: json
+
+  # Provider Configurations
+  providers:
+    # Primary Twilio provider
+    twilio:
+      enabled: true
+      account_sid: ${TWILIO_ACCOUNT_SID}
+      auth_token: ${TWILIO_AUTH_TOKEN}
+      from_number: ${TWILIO_FROM_NUMBER}
+      messaging_service_sid: ${TWILIO_MESSAGING_SERVICE_SID}
+      status_callback_url: "https://staging-api.example.com/webhooks/sms/status"
+      rate_limit_rps: 5              # Conservative rate for staging
+      max_retries: 3
+      timeout: "30s"
+
+    # Mock fallback for staging
+    mock:
+      enabled: true
+      failure_rate: 0.0
+      delivery_delay: "1s"
+      rate_limit_rps: 50
+
+  # Staging database
+  database:
+    url: ${DATABASE_URL}
+    ssl_mode: require
+    max_connections: 15
+    connection_timeout: "10s"
+    idle_timeout: "900s"
+
+  # Security settings for staging
+  security:
+    encryption:
+      enabled: true
+      key: ${SMS_ENCRYPTION_KEY}
+      encrypt_fields:
+        - "phone_number"
+        - "message_body"
+
+    api:
+      auth_type: "bearer"
+      api_key: ${SMS_API_KEY}
+      rate_limit_per_minute: 60
+
+  # All features enabled for staging testing
+  features:
+    templates: true
+    delivery_tracking: true
+    phone_validation: true
+    rate_limiting: true
+    webhooks: true
+    analytics: true
+
+  # Template configuration
+  templates:
+    directory: "./templates"
+    cache_duration: "1h"
+    definitions:
+      - id: "welcome"
+        name: "Welcome Message"
+        body: "Welcome {{.Name}}! Your account is ready."
+      - id: "verification"
+        name: "Verification Code"
+        body: "Your verification code is: {{.Code}}"
+
+  # Webhook configuration
+  webhooks:
+    delivery_status:
+      endpoint: "/webhooks/sms/status"
+      auth_type: "bearer"
+      auth_token: ${WEBHOOK_AUTH_TOKEN}
+
+---
+
+# =====================================
+# Production Configuration
+# =====================================
+production:
+  # Core SMS Settings
+  sms:
+    provider: twilio
+    fallback_provider: null          # No fallback in production (use provider redundancy)
+    enable_logging: true
+    log_level: warn                  # Less verbose logging in production
+    log_format: json
+
+  # Provider Configurations
+  providers:
+    # Production Twilio configuration
+    twilio:
+      enabled: true
+      account_sid: ${TWILIO_ACCOUNT_SID}
+      auth_token: ${TWILIO_AUTH_TOKEN}
+      from_number: ${TWILIO_FROM_NUMBER}
+      messaging_service_sid: ${TWILIO_MESSAGING_SERVICE_SID}
+      status_callback_url: "https://api.example.com/webhooks/sms/status"
+      rate_limit_rps: 10             # Production rate limit
+      max_retries: 3
+      timeout: "30s"
+      edge: "ashburn"                # Use specific edge for performance
+      region: "us1"
+
+  # Production database with connection pooling
+  database:
+    url: ${DATABASE_URL}
+    ssl_mode: require
+    max_connections: 25
+    min_connections: 5
+    connection_timeout: "10s"
+    idle_timeout: "900s"
+    max_lifetime: "1h"
+    
+    # Performance optimizations
+    statement_cache_size: 1000
+    enable_prepared_statements: true
+
+  # Production security settings
+  security:
+    encryption:
+      enabled: true
+      algorithm: "AES-256-GCM"
+      key: ${SMS_ENCRYPTION_KEY}
+      encrypt_fields:
+        - "phone_number"
+        - "message_body"
+        - "auth_tokens"
+
+    api:
+      auth_type: "bearer"
+      api_key: ${SMS_API_KEY}
+      rate_limit_per_minute: 100
+
+    ip_whitelist:
+      enabled: true
+      allowed_ips:
+        - "10.0.0.0/8"
+        - "192.168.1.0/24"
+
+    webhooks:
+      validate_signatures: true
+      signature_header: "X-SMS-Signature"
+      signature_algorithm: "HMAC-SHA256"
+
+  # Production features
+  features:
+    templates: true
+    delivery_tracking: true
+    phone_validation: true
+    rate_limiting: true
+    webhooks: true
+    analytics: true
+    message_queue: true
+
+  # Advanced rate limiting for production
+  rate_limiting:
+    global:
+      enabled: true
+      requests_per_second: 50
+      burst_size: 100
+
+    per_number:
+      enabled: true
+      messages_per_minute: 1
+      messages_per_hour: 10
+      messages_per_day: 50
+
+  # Message queue for high throughput
+  message_queue:
+    enabled: true
+    type: "redis"
+    redis:
+      url: ${REDIS_URL}
+      password: ${REDIS_PASSWORD}
+      max_retries: 3
+
+    processing:
+      workers: 10
+      batch_size: 100
+      flush_interval: "5s"
+
+  # Monitoring and metrics
+  monitoring:
+    metrics:
+      enabled: true
+      provider: "prometheus"
+      endpoint: "/metrics"
+      interval: "10s"
+
+    health:
+      enabled: true
+      endpoint: "/health"
+      check_providers: true
+      check_database: true
+
+    logging:
+      level: "warn"
+      format: "json"
+      output: "stdout"
+
+  # Compliance settings
+  compliance:
+    gdpr:
+      enabled: true
+      data_retention_days: 365
+      auto_delete_expired: true
+
+    a2p_10dlc:
+      enabled: true
+      campaign_id: ${A2P_CAMPAIGN_ID}
+      brand_id: ${A2P_BRAND_ID}
+
+    opt_out:
+      enabled: true
+      keywords: ["STOP", "UNSUBSCRIBE"]
+      response_message: "You have been unsubscribed."
+
+---
+
+# =====================================
+# High-Volume Production Configuration
+# =====================================
+high_volume_production:
+  # Optimized for high message volumes
+  sms:
+    provider: twilio
+    enable_logging: true
+    log_level: error                 # Minimal logging for performance
+
+  providers:
+    twilio:
+      enabled: true
+      account_sid: ${TWILIO_ACCOUNT_SID}
+      auth_token: ${TWILIO_AUTH_TOKEN}
+      messaging_service_sid: ${TWILIO_MESSAGING_SERVICE_SID}
+      rate_limit_rps: 50             # Higher rate limit
+      max_retries: 2                 # Fewer retries for speed
+      timeout: "15s"                 # Shorter timeout
+      connection_pool_size: 50       # Larger connection pool
+
+  # Optimized database configuration
+  database:
+    url: ${DATABASE_URL}
+    max_connections: 50              # Higher connection pool
+    min_connections: 20
+    connection_timeout: "5s"         # Faster connection timeout
+    idle_timeout: "300s"             # Shorter idle timeout
+
+  # High-performance message queue
+  message_queue:
+    enabled: true
+    type: "redis"
+    redis:
+      url: ${REDIS_URL}
+      pool_size: 100
+      
+    processing:
+      workers: 20                    # More workers
+      batch_size: 500                # Larger batches
+      flush_interval: "1s"           # Faster flushing
+
+  # Aggressive rate limiting
+  rate_limiting:
+    global:
+      requests_per_second: 100
+      burst_size: 500
+
+  # Minimal features for performance
+  features:
+    templates: true
+    delivery_tracking: false         # Disabled for performance
+    phone_validation: false          # Disabled for performance
+    webhooks: true
+    analytics: false
+
+---
+
+# =====================================
+# Multi-Region Configuration
+# =====================================
+multi_region:
+  # Global SMS configuration
+  sms:
+    provider: twilio
+    enable_logging: true
+    log_level: info
+
+  # Region-specific provider configurations
+  providers:
+    # US region
+    twilio_us:
+      enabled: true
+      account_sid: ${TWILIO_US_ACCOUNT_SID}
+      auth_token: ${TWILIO_US_AUTH_TOKEN}
+      from_number: ${TWILIO_US_FROM_NUMBER}
+      region: "us1"
+      edge: "ashburn"
+      supported_countries: ["US", "CA"]
+
+    # EU region
+    twilio_eu:
+      enabled: true
+      account_sid: ${TWILIO_EU_ACCOUNT_SID}
+      auth_token: ${TWILIO_EU_AUTH_TOKEN}
+      from_number: ${TWILIO_EU_FROM_NUMBER}
+      region: "ie1"
+      edge: "dublin"
+      supported_countries: ["GB", "DE", "FR", "IT", "ES"]
+
+    # APAC region
+    twilio_apac:
+      enabled: true
+      account_sid: ${TWILIO_APAC_ACCOUNT_SID}
+      auth_token: ${TWILIO_APAC_AUTH_TOKEN}
+      from_number: ${TWILIO_APAC_FROM_NUMBER}
+      region: "sg1"
+      edge: "singapore"
+      supported_countries: ["AU", "SG", "JP"]
+
+  # Regional routing configuration
+  routing:
+    enabled: true
+    strategy: "country_code"         # Route based on phone number country
+    fallback_region: "us"
+
+---
+
+# =====================================
+# Testing Configuration
+# =====================================
+testing:
+  # Test-specific settings
+  sms:
+    provider: mock
+    enable_logging: true
+    log_level: debug
+
+  providers:
+    # Mock provider with various test scenarios
+    mock:
+      enabled: true
+      failure_rate: 0.2              # 20% failure for testing
+      delivery_delay: "100ms"        # Fast delivery for tests
+      supported_numbers:
+        - "+15005550006"             # Twilio test numbers
+        - "+15005550009"
+        - "+15005550001"
+      
+      # Error simulation
+      error_scenarios:
+        - phone: "+15005550001"
+          error: "invalid_number"
+        - phone: "+15005550009" 
+          error: "blocked_number"
+
+  # In-memory database for tests
+  database:
+    driver: "sqlite"
+    connection: ":memory:"
+    max_connections: 1
+
+  # All features enabled for comprehensive testing
+  features:
+    templates: true
+    delivery_tracking: true
+    phone_validation: true
+    rate_limiting: true
+    webhooks: true
+    analytics: true
+
+  # Test templates
+  templates:
+    definitions:
+      - id: "test_template"
+        name: "Test Template"
+        body: "Test message for {{.Name}}"
+
+---
+
+# =====================================
+# Docker/Kubernetes Configuration
+# =====================================
+kubernetes:
+  # Container-optimized configuration
+  sms:
+    provider: twilio
+    enable_logging: true
+    log_level: info
+    log_format: json
+
+  providers:
+    twilio:
+      # Use environment variables for secrets
+      account_sid: ${TWILIO_ACCOUNT_SID}
+      auth_token: ${TWILIO_AUTH_TOKEN}
+      from_number: ${TWILIO_FROM_NUMBER}
+      rate_limit_rps: 10
+
+  # Database from Kubernetes service
+  database:
+    host: postgres-service
+    port: 5432
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    name: ${DB_NAME}
+    ssl_mode: require
+
+  # Redis from Kubernetes service
+  message_queue:
+    type: "redis"
+    redis:
+      url: "redis://redis-service:6379"
+      password: ${REDIS_PASSWORD}
+
+  # Health checks for Kubernetes
+  monitoring:
+    health:
+      enabled: true
+      endpoint: "/health"
+      timeout: "5s"
+
+    metrics:
+      enabled: true
+      endpoint: "/metrics"
+
+---
+
+# =====================================
+# Environment Variable Reference
+# =====================================
+# 
+# Required Environment Variables:
+# 
+# SMS Provider:
+# - SMS_PROVIDER=twilio|vapi|mock
+# - SMS_FALLBACK_PROVIDER=mock
+# 
+# Twilio:
+# - TWILIO_ACCOUNT_SID=ACxxxxxxxx
+# - TWILIO_AUTH_TOKEN=your_auth_token
+# - TWILIO_FROM_NUMBER=+1234567890
+# - TWILIO_MESSAGING_SERVICE_SID=MGxxxxxxxx (optional)
+# - TWILIO_STATUS_CALLBACK_URL=https://your-app.com/webhooks
+# 
+# VAPI:
+# - VAPI_API_KEY=your_vapi_key
+# - VAPI_PHONE_NUMBER=+1234567890
+# - VAPI_WEBHOOK_URL=https://your-app.com/webhooks/vapi
+# 
+# Database:
+# - DATABASE_URL=postgres://user:pass@host:port/dbname
+# - DATABASE_HOST=localhost
+# - DATABASE_PORT=5432
+# - DATABASE_USER=postgres
+# - DATABASE_PASSWORD=password
+# - DATABASE_NAME=smsdb
+# 
+# Security:
+# - SMS_ENCRYPTION_KEY=base64_encoded_32_byte_key
+# - SMS_API_KEY=your_api_key
+# - WEBHOOK_AUTH_TOKEN=your_webhook_token
+# 
+# Redis (optional):
+# - REDIS_URL=redis://localhost:6379
+# - REDIS_PASSWORD=password
+# 
+# Compliance (optional):
+# - A2P_CAMPAIGN_ID=CXxxxxxxxx
+# - A2P_BRAND_ID=BXxxxxxxxx
+#
+# ===================================== 
